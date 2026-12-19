@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
 import type { AudioSegment, OutputSettings } from "@/types/audio";
-
-const ffmpeg = process.env.FFMPEG_PATH || "ffmpeg";
+import { ffmpegPath as ffmpeg } from "./binaries";
 
 // Decodes the whole audio stream to find its exact length. ffprobe only estimates the
 // length of MP3s without a length header, and can be off by several percent.

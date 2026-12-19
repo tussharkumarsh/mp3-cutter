@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import Busboy from "busboy";
 import { NextResponse } from "next/server";
+import { isMissingBinary } from "@/lib/audio/binaries";
 import { probeAudio } from "@/lib/audio/ffprobe";
 import { measureDecodedDuration, processAudio } from "@/lib/audio/processor";
 import { sanitizeOutputName } from "@/lib/validation";
@@ -14,6 +15,7 @@ import type { AudioSegment, OutputSettings } from "@/types/audio";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 const GENERIC_ERROR = "We couldn't process your audio. Make sure each file is a valid audio file and try again.";
+const UNAVAILABLE_ERROR = "Audio processing is unavailable right now. Please try again later.";
 // Browsers and ffmpeg can disagree on an MP3's length by a few frames.
 const END_TOLERANCE_MICROSECONDS = 100_000;
 
@@ -70,6 +72,7 @@ export async function POST(request: Request) {
             try {
                 metadata.push(await probeAudio(filePath));
             } catch (error) {
+                if (isMissingBinary(error)) throw error;
                 console.error("Audio probe failed", error);
                 throw new UserError(`"${upload.files[index].name}" couldn't be read as audio. Convert it to MP3 or WAV and try again.`);
             }
@@ -94,6 +97,10 @@ export async function POST(request: Request) {
         const output = await readFile(outputPath);
         return new NextResponse(output, { headers: { ...corsHeaders, "Content-Type": "audio/mpeg", "Content-Disposition": `attachment; filename="${sanitizeOutputName(settings.outputName)}"` } });
     } catch (error) {
+        if (isMissingBinary(error)) {
+            console.error("FFmpeg/FFprobe could not be started. Install FFmpeg or set FFMPEG_PATH and FFPROBE_PATH.", error);
+            return NextResponse.json({ error: UNAVAILABLE_ERROR }, { status: 503, headers: corsHeaders });
+        }
         console.error("Audio processing failed", error);
         if (error instanceof UserError) return NextResponse.json({ error: error.message }, { status: 400, headers: corsHeaders });
         return NextResponse.json({ error: GENERIC_ERROR }, { status: 500, headers: corsHeaders });

@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
 import type { AudioMetadata } from "@/types/audio";
-
-const command = process.env.FFPROBE_PATH || "ffprobe";
+import { ffprobePath as command } from "./binaries";
 
 export function probeAudio(filePath: string): Promise<AudioMetadata> {
     return new Promise((resolve, reject) => {
