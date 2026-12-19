@@ -24,6 +24,8 @@ const GENERIC_ERROR = "We couldn't process your audio. Make sure each file is a 
 const UNAVAILABLE_ERROR = "Audio processing is unavailable right now. Please try again later.";
 // Browsers and ffmpeg can disagree on an MP3's length by a few frames.
 const END_TOLERANCE_MICROSECONDS = 100_000;
+// A lossy segment ending within the last 10% of the probed length gets its real end measured.
+const NEAR_END_FRACTION = 0.9;
 
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" };
 
@@ -80,17 +82,23 @@ export async function POST(request: Request) {
                 throw new UserError(`"${upload.files[index].name}" couldn't be read as audio. Convert it to MP3 or WAV and try again.`);
             }
         }
+        // ffprobe (and browsers) only estimate the length of MP3s without a length header, in either
+        // direction. Decode the file once for its exact length when a segment ends past the estimate,
+        // or ends near it on a lossy source where a fade-out or edge trim depends on where the audio stops.
         const exactDurations = new Map<number, number>();
-        for (const segment of segments) {
+        for (const [index, segment] of segments.entries()) {
             const source = metadata[segment.fileIndex];
-            if (segment.endMicroseconds <= source.durationMicroseconds) continue;
-            // ffprobe only estimates the length of MP3s without a length header, and the browser's
-            // figure can be longer. Decode the file once for its exact length before rejecting.
+            const pastEstimate = segment.endMicroseconds > source.durationMicroseconds;
+            const nearLossyEnd = !source.lossless && segment.endMicroseconds >= source.durationMicroseconds * NEAR_END_FRACTION && (segment.fadeOutMicroseconds > 0 || settings.trimSilence);
+            if (!pastEstimate && !nearLossyEnd) continue;
             if (!exactDurations.has(segment.fileIndex)) exactDurations.set(segment.fileIndex, await measureDecodedDuration(paths[segment.fileIndex]));
             const exact = exactDurations.get(segment.fileIndex)!;
-            if (segment.startMicroseconds >= exact || segment.endMicroseconds > exact + END_TOLERANCE_MICROSECONDS) {
+            const limit = Math.max(exact, source.durationMicroseconds) + END_TOLERANCE_MICROSECONDS;
+            if (segment.startMicroseconds >= exact || segment.endMicroseconds > limit) {
                 return NextResponse.json({ error: "One or more selected segments are outside the source duration." }, { status: 400, headers: corsHeaders });
             }
+            // Stop at the real end of the audio so fades and edge trimming line up with what is actually there.
+            segments[index] = { ...segment, endMicroseconds: Math.min(segment.endMicroseconds, exact) };
         }
         // Cleanup runs per segment, in order: narrow to the non-silent edges, then measure loudness on what is left.
         const edges = [];

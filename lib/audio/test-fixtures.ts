@@ -46,3 +46,8 @@ export function decodePcm(path: string, fmt: "s16le" | "s32le" | "f32le", inputA
 export function ffmpegAvailableSync() {
     return spawnSync(ffmpegPath, ["-version"], { stdio: "ignore" }).status === 0;
 }
+
+/** Runs ffmpeg with the given arguments (after `-v error -y`) and resolves with stdout. */
+export function runFfmpeg(args: string[]) {
+    return run(["-v", "error", "-y", ...args]);
+}

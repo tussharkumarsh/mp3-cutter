@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { measureLoudness } from "@/lib/audio/analysis";
 import { probeAudio } from "@/lib/audio/ffprobe";
-import { decodePcm, ffmpegAvailableSync, makeTone } from "@/lib/audio/test-fixtures";
+import { decodePcm, ffmpegAvailableSync, makeTone, runFfmpeg } from "@/lib/audio/test-fixtures";
 import { POST } from "./route";
 
 let dir = "";
@@ -114,6 +114,19 @@ describe.runIf(ffmpegAvailableSync())("POST /api/process-audio", () => {
         await makeTone(src, { freq: 440, seconds: 2, volumeDb: -150 });
         const out = await postAndSave([src], [seg(0, 0, 2_000_000)], { format: "wav", trimSilence: true, matchVolume: true }, "silent-out.wav");
         expect(Math.abs((await probeAudio(out)).durationMicroseconds - 2_000_000)).toBeLessThanOrEqual(50_000);
+    });
+
+    it("fades out at the real end when the MP3 is shorter than its probed length", async () => {
+        // A VBR MP3 without a length header whose quiet start makes ffprobe (and browsers) over-estimate its length.
+        const src = path.join(dir, "overestimated.mp3");
+        await runFfmpeg(["-f", "lavfi", "-i", "sine=frequency=440:duration=6:sample_rate=44100", "-f", "lavfi", "-i", "anoisesrc=d=4:c=white:a=0.3:r=44100",
+            "-filter_complex", "[0][1]concat=n=2:v=0:a=1,aformat=channel_layouts=stereo", "-c:a", "libmp3lame", "-q:a", "0", "-write_xing", "0", src]);
+        const probed = (await probeAudio(src)).durationMicroseconds;
+        const out = await postAndSave([src], [seg(0, 0, probed, { fadeOutMicroseconds: 2_000_000 })], { format: "wav" }, "overestimated.wav");
+        const pcm = int16(await decodePcm(out, "s16le", []));
+        const frames = pcm.length / 2;
+        const loud = rms(pcm, Math.round(7 * 44100) * 2, Math.round(7.5 * 44100) * 2);
+        expect(rms(pcm, (frames - 441) * 2, frames * 2)).toBeLessThan(loud * 0.05);
     });
 
     it("downmixes a 5.1 source to stereo", async () => {
