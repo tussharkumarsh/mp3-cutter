@@ -1,32 +1,20 @@
 "use client";
 
-import { ChangeEvent, DragEvent, PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
-import { AudioLines, Check, ChevronDown, ChevronUp, Download, FileAudio, GripVertical, Layers, ListOrdered, LoaderCircle, Merge, Plus, Scissors, Trash2, Upload, WandSparkles } from "lucide-react";
-import { formatShortDuration, microsecondsToTimestamp, parseTimestampToMicroseconds } from "@/lib/timestamp";
-import { validateSegment } from "@/lib/validation";
+import { ChangeEvent, DragEvent, PointerEvent as ReactPointerEvent, useMemo, useRef, useState } from "react";
+import { AudioLines, Check, ChevronDown, ChevronUp, Download, GripVertical, Layers, ListOrdered, LoaderCircle, Merge, Plus, Scissors, Upload, WandSparkles } from "lucide-react";
+import { ClipCard, Track, TrackField } from "@/app/components/ClipCard";
+import { useClipPreview } from "@/app/components/useClipPreview";
+import { microsecondsToTimestamp, parseTimestampToMicroseconds } from "@/lib/timestamp";
+import { validateFades, validateSegment } from "@/lib/validation";
+import type { OutputFormat, ProcessSettings } from "@/types/audio";
 
-function MarqueeText({ text }: { text: string }) {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const textRef = useRef<HTMLSpanElement>(null);
-  const [overflow, setOverflow] = useState(0);
-
-  useEffect(() => {
-    const measure = () => { const wrap = wrapRef.current; const span = textRef.current; if (!wrap || !span) return; setOverflow(Math.max(0, span.scrollWidth - wrap.clientWidth)); };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [text]);
-
-  return (
-    <div ref={wrapRef} className="marquee" style={overflow > 0 ? { "--marquee-distance": `-${overflow + 16}px`, "--marquee-duration": `${Math.max(4, overflow / 22)}s` } as React.CSSProperties : undefined}>
-      <span ref={textRef} className={overflow > 0 ? "marquee-track" : undefined}>{text}</span>
-    </div>
-  );
-}
-
-type Track = { id: string; file: File; url: string; duration: number; status: "loading" | "ready" | "unreadable"; start: string; end: string; error?: string; };
 const ACCEPT = ".mp3,.wav,.m4a,.aac,.flac,.ogg,.webm,audio/*";
-const defaultSettings = { bitrate: 320 as 128 | 192 | 256 | 320, sampleRate: 48000 as 44100 | 48000, channels: 2 as 1 | 2, outputName: "audio-mix" };
+const defaultSettings: ProcessSettings = { format: "mp3", bitrate: 320, sampleRate: "original", matchVolume: false, trimSilence: false, outputName: "audio-mix" };
+const FORMAT_OPTIONS: Array<{ value: OutputFormat; label: string; }> = [
+  { value: "mp3", label: "MP3 320 kbps" },
+  { value: "wav", label: "WAV" },
+  { value: "flac", label: "FLAC" },
+];
 const VERCEL_BODY_LIMIT = 4 * 1024 * 1024;
 const MAX_FILE_SIZE = 200 * 1024 * 1024;
 const METADATA_TIMEOUT_MS = 15_000;
@@ -55,7 +43,9 @@ export default function Home() {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const trackRefs = useRef<Record<string, HTMLElement | null>>({});
-  const [settings, setSettings] = useState(defaultSettings);
+  const [settings, setSettings] = useState<ProcessSettings>(defaultSettings);
+  const preview = useClipPreview();
+  const cleanupOn = settings.matchVolume || settings.trimSilence;
   const [advanced, setAdvanced] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -73,7 +63,7 @@ export default function Home() {
     list.forEach((file) => {
       const url = URL.createObjectURL(file);
       const error = file.size > MAX_FILE_SIZE ? "This file exceeds the 200 MB per-file limit." : undefined;
-      setTracks((current) => [...current, { id: crypto.randomUUID(), file, url, duration: 0, status: "loading", start: "00:00:00.00", end: "00:00:00.00", error }]);
+      setTracks((current) => [...current, { id: crypto.randomUUID(), file, url, duration: 0, status: "loading", start: "00:00:00.00", end: "00:00:00.00", fadeIn: "0", fadeOut: "0", error }]);
       const audio = new Audio();
       let settled = false;
       const finish = (duration: number | null) => {
@@ -102,7 +92,7 @@ export default function Home() {
   const onDrop = (event: DragEvent<HTMLDivElement>) => { event.preventDefault(); if (event.dataTransfer.files.length) addFiles(event.dataTransfer.files); };
   const onCardPointerDown = (event: ReactPointerEvent<HTMLElement>, id: string) => {
     const target = event.target as HTMLElement;
-    if (target.closest("input, select, textarea, .icon-button")) return;
+    if (target.closest("input, select, textarea, .icon-button, .preview-button")) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     setDraggingId(id);
@@ -129,24 +119,28 @@ export default function Home() {
     }
   };
   const onHandlePointerUp = () => setDraggingId(null);
-  const update = (index: number, key: "start" | "end", value: string) => setTracks((current) => current.map((track, i) => i === index ? { ...track, [key]: value, error: undefined } : track));
+  const update = (index: number, key: TrackField, value: string) => setTracks((current) => current.map((track, i) => i === index ? { ...track, [key]: value, error: undefined } : track));
   const remove = (index: number) => { URL.revokeObjectURL(tracks[index].url); setTracks((current) => current.filter((_, i) => i !== index)); };
   const process = async () => {
-    const checked = tracks.map((track) => ({ ...track, check: validateSegment(track.start, track.end, track.duration) }));
-    const trackError = (track: (typeof checked)[number]) => track.file.size > MAX_FILE_SIZE ? "This file exceeds the 200 MB per-file limit." : track.status === "unreadable" ? UNREADABLE_MESSAGE : track.status === "loading" ? "Still reading this file. Wait a moment, then try again." : track.check.error;
+    const checked = tracks.map((track) => {
+      const check = validateSegment(track.start, track.end, track.duration);
+      const fades = validateFades(track.fadeIn, track.fadeOut, check.valid ? check.endMicroseconds! - check.startMicroseconds! : Infinity);
+      return { ...track, check, fades };
+    });
+    const trackError = (track: (typeof checked)[number]) => track.file.size > MAX_FILE_SIZE ? "This file exceeds the 200 MB per-file limit." : track.status === "unreadable" ? UNREADABLE_MESSAGE : track.status === "loading" ? "Still reading this file. Wait a moment, then try again." : track.check.error || (track.fades.valid ? undefined : track.fades.error);
     if (!tracks.length || checked.some((track) => trackError(track))) { setTracks(checked.map((track) => ({ ...track, error: trackError(track) }))); return; }
     if (window.location.hostname.endsWith("vercel.app") && processingEndpoint === "/api/process-audio" && tracks.reduce((sum, track) => sum + track.file.size, 0) > VERCEL_BODY_LIMIT) { setTracks((current) => current.map((track) => ({ ...track, error: "Large files cannot be sent through a Vercel serverless function. Set NEXT_PUBLIC_AUDIO_API_URL to your Node/FFmpeg worker URL." }))); return; }
     setProcessing(true); setProgress(8); setResult(null);
     const form = new FormData();
     tracks.forEach((track) => form.append("files", track.file));
-    form.append("segments", JSON.stringify(checked.map((track, fileIndex) => ({ fileIndex, startMicroseconds: track.check.startMicroseconds, endMicroseconds: track.check.endMicroseconds }))));
+    form.append("segments", JSON.stringify(checked.map((track, fileIndex) => ({ fileIndex, startMicroseconds: track.check.startMicroseconds, endMicroseconds: track.check.endMicroseconds, fadeInMicroseconds: track.fades.valid ? track.fades.fadeInMicroseconds : 0, fadeOutMicroseconds: track.fades.valid ? track.fades.fadeOutMicroseconds : 0 }))));
     form.append("settings", JSON.stringify(settings));
     try {
       const response = await fetch(processingEndpoint, { method: "POST", body: form });
       if (!response.ok) { const body = await response.json().catch(() => null) as { error?: string; } | null; setTracks((current) => current.map((track) => ({ ...track, error: body?.error || (response.status === 413 ? "The processing server rejected this upload because it is too large." : "Audio processing failed.") }))); return; }
       const blob = await response.blob();
       setProgress(100);
-      setResult({ url: URL.createObjectURL(blob), name: `${settings.outputName || "audio-mix"}.mp3` });
+      setResult({ url: URL.createObjectURL(blob), name: `${settings.outputName || "audio-mix"}.${settings.format}` });
       notify("Your audio has been successfully combined.");
     } catch {
       setTracks((current) => current.map((track) => ({ ...track, error: "Could not reach the processing server. Check your connection and try again." })));
@@ -237,24 +231,17 @@ export default function Home() {
             </div>
             <div className="tracks">
               {tracks.map((track, index) => {
-                const segment = (parseTimestampToMicroseconds(track.end) || 0) - (parseTimestampToMicroseconds(track.start) || 0);
+                const startUs = parseTimestampToMicroseconds(track.start);
+                const endUs = parseTimestampToMicroseconds(track.end);
+                const fades = startUs !== null && endUs !== null ? validateFades(track.fadeIn, track.fadeOut, endUs - startUs) : null;
+                const canPreview = track.status === "ready" && startUs !== null && endUs !== null && endUs > startUs && endUs <= track.duration && !!fades?.valid;
                 return (
-                  <article className={`track ${track.error ? "has-error" : ""} ${draggingId === track.id ? "is-dragging" : ""}`} key={track.id} ref={(el) => { trackRefs.current[track.id] = el; }} onPointerDown={(event) => onCardPointerDown(event, track.id)} onPointerMove={onHandlePointerMove} onPointerUp={onHandlePointerUp} onPointerCancel={onHandlePointerUp}>
-                    <button className="drag-handle" aria-label="Reorder track"><GripVertical size={18} /></button>
-                    <span className="track-number">{String(index + 1).padStart(2, "0")}</span>
-                    <div className="track-file">
-                      <span className="file-icon"><FileAudio size={18} /></span>
-                      <div className="track-file-text"><strong><MarqueeText text={track.file.name} /></strong><span>{track.status === "ready" ? `Full length ${formatShortDuration(track.duration)}` : track.status === "unreadable" ? "Can't read this file" : "Reading audio..."}</span></div>
-                    </div>
-                    <div className="segment-fields">
-                      <label>START<input value={track.start} onChange={(event) => update(index, "start", event.target.value)} onBlur={(event) => update(index, "start", microsecondsToTimestamp(parseTimestampToMicroseconds(event.target.value) || 0, true, 2))} /><small>Where the clip begins</small></label>
-                      <span className="arrow">→</span>
-                      <label>END<input value={track.end} onChange={(event) => update(index, "end", event.target.value)} onBlur={(event) => update(index, "end", microsecondsToTimestamp(parseTimestampToMicroseconds(event.target.value) || 0, true, 2))} /><small>Where the clip ends</small></label>
-                    </div>
-                    <div className="segment-duration"><strong>{segment > 0 ? formatShortDuration(segment) : "--"}</strong><span>clip length</span></div>
-                    <button className="icon-button" onClick={() => remove(index)} aria-label={`Remove ${track.file.name}`}><Trash2 size={17} /></button>
-                    {track.error && <p className="error">{track.error}</p>}
-                  </article>
+                  <ClipCard key={track.id} track={track} index={index} dragging={draggingId === track.id}
+                    cardRef={(el) => { trackRefs.current[track.id] = el; }}
+                    onPointerDown={(event) => onCardPointerDown(event, track.id)} onPointerMove={onHandlePointerMove} onPointerUp={onHandlePointerUp}
+                    onChange={(field, value) => update(index, field, value)} onRemove={() => remove(index)}
+                    previewing={preview.playingId === track.id} canPreview={canPreview} cleanupOn={cleanupOn}
+                    onPreview={() => { if (canPreview && fades?.valid) void preview.toggle({ id: track.id, url: track.url, startMicroseconds: startUs!, endMicroseconds: endUs!, fadeInMicroseconds: fades.fadeInMicroseconds, fadeOutMicroseconds: fades.fadeOutMicroseconds }); }} />
                 );
               })}
             </div>
@@ -264,7 +251,7 @@ export default function Home() {
               <p className="recipe">
                 {clipNames.map((name, index) => <span key={index}><span className="recipe-clip">{name}</span>{index < clipNames.length - 1 && <span className="recipe-plus">+</span>}</span>)}
                 <span className="recipe-arrow">→ Join →</span>
-                <span className="recipe-result">{(settings.outputName || "audio-mix")}.mp3</span>
+                <span className="recipe-result">{(settings.outputName || "audio-mix")}.{settings.format}</span>
               </p>
             )}
           </>
@@ -280,11 +267,27 @@ export default function Home() {
             <p className="muted">{tracks.length} clip{tracks.length === 1 ? "" : "s"} · joined with no gaps in between</p>
           </div>
           <div className="settings">
+            <fieldset className="output-options">
+              <legend>Output</legend>
+              <div className="format-options">
+                {FORMAT_OPTIONS.map((option) => (
+                  <label key={option.value} className={settings.format === option.value ? "is-selected" : ""}>
+                    <input type="radio" name="format" value={option.value} checked={settings.format === option.value} onChange={() => setSettings({ ...settings, format: option.value })} />{option.label}
+                  </label>
+                ))}
+              </div>
+              <p className="format-note-text">WAV and FLAC keep the original quality exactly. MP3 is smaller but lossy.</p>
+            </fieldset>
+            <fieldset className="output-options">
+              <legend>Cleanup</legend>
+              <label className="check-option"><input type="checkbox" checked={settings.matchVolume} onChange={(e) => setSettings({ ...settings, matchVolume: e.target.checked })} />Match volume across clips</label>
+              <label className="check-option"><input type="checkbox" checked={settings.trimSilence} onChange={(e) => setSettings({ ...settings, trimSilence: e.target.checked })} />Trim silence at clip edges</label>
+            </fieldset>
             <button className="settings-toggle" onClick={() => setAdvanced(!advanced)}><WandSparkles size={17} /> Advanced settings {advanced ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</button>
             {advanced && (
               <div className="settings-panel">
-                <label>Bitrate<select value={settings.bitrate} onChange={(e) => setSettings({ ...settings, bitrate: Number(e.target.value) as typeof settings.bitrate })}><option value="128">128 kbps</option><option value="192">192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label>
-                <label>Sample rate<select value={settings.sampleRate} onChange={(e) => setSettings({ ...settings, sampleRate: Number(e.target.value) as typeof settings.sampleRate })}><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label>
+                {settings.format === "mp3" && <label>Bitrate<select value={settings.bitrate} onChange={(e) => setSettings({ ...settings, bitrate: Number(e.target.value) as ProcessSettings["bitrate"] })}><option value="128">128 kbps</option><option value="192">192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label>}
+                <label>Sample rate<select value={String(settings.sampleRate)} onChange={(e) => setSettings({ ...settings, sampleRate: e.target.value === "original" ? "original" : Number(e.target.value) as 44100 | 48000 })}><option value="original">Original (recommended)</option><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label>
                 <label>File name<input value={settings.outputName} onChange={(e) => setSettings({ ...settings, outputName: e.target.value })} /></label>
               </div>
             )}

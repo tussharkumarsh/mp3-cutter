@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { microsecondsToTimestamp, parseTimestampToMicroseconds } from "./timestamp";
-import { validateSegment } from "./validation";
+import { validateFades, validateSegment } from "./validation";
 
 describe("timestamp precision", () => {
     it("parses supported timestamp forms as integer microseconds", () => {
@@ -22,5 +22,24 @@ describe("timestamp precision", () => {
         expect(validateSegment("00:00:10", "00:00:20", 20_000_000).valid).toBe(true);
         expect(validateSegment("00:00:20", "00:00:10", 30_000_000).valid).toBe(false);
         expect(validateSegment("00:00:10", "00:00:31", 30_000_000).valid).toBe(false);
+    });
+});
+
+describe("validateFades", () => {
+    it("converts seconds to microseconds", () => {
+        expect(validateFades("0.5", "1", 2_000_000)).toEqual({ valid: true, fadeInMicroseconds: 500_000, fadeOutMicroseconds: 1_000_000 });
+    });
+    it("treats empty fields as no fade", () => {
+        expect(validateFades("", "", 1_000_000)).toEqual({ valid: true, fadeInMicroseconds: 0, fadeOutMicroseconds: 0 });
+    });
+    it("rejects negative fades", () => {
+        expect(validateFades("-1", "0", 2_000_000)).toEqual({ valid: false, error: "Fade must be 0 or more seconds." });
+    });
+    it("rejects fades longer than the clip", () => {
+        expect(validateFades("1.5", "1", 2_000_000)).toEqual({ valid: false, error: "Fade-in and fade-out together can't be longer than the clip." });
+    });
+    it("rejects non-numbers", () => {
+        expect(validateFades("abc", "0", 2_000_000).valid).toBe(false);
+        expect(validateFades("0.123", "0", 2_000_000).valid).toBe(false);
     });
 });

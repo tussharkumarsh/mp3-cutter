@@ -488,6 +488,7 @@ select:focus-visible {
     grid-template-areas:
         "handle num file remove"
         "fields fields fields fields"
+        "fades fades fades fades"
         "duration duration duration duration";
     gap: 6px 8px;
     align-items: center;
@@ -1276,4 +1277,135 @@ footer {
             transform: translateY(0);
         }
     }
+}
+
+/* Fades, preview and output options */
+.track .fade-fields {
+    grid-area: fades;
+}
+
+.fade-fields label {
+    flex: 1 1 0;
+}
+
+.unit-input {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.unit-input input {
+    flex: 1;
+    min-width: 0;
+}
+
+.unit-input span {
+    margin-top: 5px;
+    color: var(--muted);
+    font: 15px "JetBrains Mono", monospace;
+}
+
+.track .clip-footer {
+    grid-area: duration;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 2px;
+}
+
+.clip-footer .segment-duration {
+    text-align: right;
+}
+
+.preview-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--ink);
+    background: #f3f2fa;
+    font: 600 15px "Space Grotesk", sans-serif;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+}
+
+.preview-button:hover:not(:disabled),
+.preview-button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.preview-button:disabled {
+    cursor: not-allowed;
+    opacity: .5;
+}
+
+.preview-hint {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--muted);
+    font-size: 14.5px;
+}
+
+.output-options {
+    margin: 0 0 14px;
+    padding: 0;
+    border: 0;
+}
+
+.output-options legend {
+    margin-bottom: 8px;
+    color: var(--muted);
+    font: 15px "JetBrains Mono", monospace;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.format-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.format-options label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--ink);
+    background: var(--panel);
+    font-size: 15.5px;
+    cursor: pointer;
+}
+
+.format-options label.is-selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.format-note-text {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.45;
+}
+
+.check-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    color: var(--ink);
+    font-size: 15.5px;
+    cursor: pointer;
+}
+
+.check-option input,
+.format-options input {
+    accent-color: var(--accent);
 }
