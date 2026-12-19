@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { qsinFadeCurve } from "@/lib/audio/fade-curve";
 
 export type PreviewClip = {
     id: string;
@@ -14,7 +15,7 @@ export type PreviewClip = {
 type Playing = { id: string; audio: HTMLAudioElement; source: MediaElementAudioSourceNode; gain: GainNode; timer: number; };
 
 /**
- * Plays one clip's trimmed range from the original file, with its fades as gain ramps.
+ * Plays one clip's trimmed range from the original file, with its fades as the same qsin curves the export uses.
  * Only one clip plays at a time; toggling the playing clip stops it.
  */
 export function useClipPreview() {
@@ -66,16 +67,20 @@ export function useClipPreview() {
             return;
         }
         if (playingRef.current !== playing) return;
+        // Same qsin curves as the export. The gain is 0 from the clip's end, so nothing past
+        // the end is heard even if the element runs on until the timer stops it.
         const t0 = context.currentTime;
-        gain.gain.setValueAtTime(fadeIn > 0 ? 0 : 1, t0);
-        if (fadeIn > 0) gain.gain.linearRampToValueAtTime(1, t0 + fadeIn);
+        if (fadeIn > 0) gain.gain.setValueCurveAtTime(qsinFadeCurve("in"), t0, fadeIn);
+        else gain.gain.setValueAtTime(1, t0);
         if (fadeOut > 0) {
-            gain.gain.setValueAtTime(1, t0 + length - fadeOut);
-            gain.gain.linearRampToValueAtTime(0, t0 + length);
+            const fadeOutStart = Math.max(t0 + length - fadeOut, t0 + fadeIn);
+            gain.gain.setValueCurveAtTime(qsinFadeCurve("out"), fadeOutStart, t0 + length - fadeOutStart);
+        } else {
+            gain.gain.setValueAtTime(0, t0 + length);
         }
         audio.ontimeupdate = () => { if (audio.currentTime >= end) stop(); };
         audio.onended = stop;
-        playing.timer = window.setTimeout(stop, length * 1000 + 100);
+        playing.timer = window.setTimeout(stop, length * 1000);
     }, [stop]);
 
     return { playingId, toggle };

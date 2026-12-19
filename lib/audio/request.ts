@@ -5,6 +5,7 @@ const FORMATS: OutputFormat[] = ["mp3", "wav", "flac"];
 const BITRATES = [128, 192, 256, 320] as const;
 const SAMPLE_RATES = ["original", 44100, 48000] as const;
 const INVALID_SEGMENTS = "One or more selected segments are invalid.";
+export const MAX_SEGMENTS = 50;
 const INVALID_SETTINGS = "The output settings are invalid.";
 
 function parseJson(value: string | undefined, fallback: string): unknown {
@@ -41,6 +42,7 @@ function parseSettings(raw: unknown): ProcessSettings {
 export function parseProcessRequest(fields: Record<string, string>, fileCount: number): { segments: RequestedSegment[]; settings: ProcessSettings; } {
     const rawSegments = parseJson(fields.segments, "[]");
     if (!Array.isArray(rawSegments) || rawSegments.length === 0) throw new UserError("Add at least one audio file and segment.");
+    if (rawSegments.length > MAX_SEGMENTS) throw new UserError(`You can join up to ${MAX_SEGMENTS} clips at a time.`);
     const segments = rawSegments.map((segment) => parseSegment(segment, fileCount));
     const settings = parseSettings(parseJson(fields.settings, "{}"));
     return { segments, settings };

@@ -5,13 +5,13 @@ import { AudioLines, Check, ChevronDown, ChevronUp, Download, GripVertical, Laye
 import { ClipCard, Track, TrackField } from "@/app/components/ClipCard";
 import { useClipPreview } from "@/app/components/useClipPreview";
 import { microsecondsToTimestamp, parseTimestampToMicroseconds } from "@/lib/timestamp";
-import { validateFades, validateSegment } from "@/lib/validation";
+import { sanitizeOutputName, validateFades, validateSegment } from "@/lib/validation";
 import type { OutputFormat, ProcessSettings } from "@/types/audio";
 
 const ACCEPT = ".mp3,.wav,.m4a,.aac,.flac,.ogg,.webm,audio/*";
 const defaultSettings: ProcessSettings = { format: "mp3", bitrate: 320, sampleRate: "original", matchVolume: false, trimSilence: false, outputName: "audio-mix" };
 const FORMAT_OPTIONS: Array<{ value: OutputFormat; label: string; }> = [
-  { value: "mp3", label: "MP3 320 kbps" },
+  { value: "mp3", label: "MP3" },
   { value: "wav", label: "WAV" },
   { value: "flac", label: "FLAC" },
 ];
@@ -140,7 +140,7 @@ export default function Home() {
       if (!response.ok) { const body = await response.json().catch(() => null) as { error?: string; } | null; setTracks((current) => current.map((track) => ({ ...track, error: body?.error || (response.status === 413 ? "The processing server rejected this upload because it is too large." : "Audio processing failed.") }))); return; }
       const blob = await response.blob();
       setProgress(100);
-      setResult({ url: URL.createObjectURL(blob), name: `${settings.outputName || "audio-mix"}.${settings.format}` });
+      setResult({ url: URL.createObjectURL(blob), name: sanitizeOutputName(settings.outputName, settings.format) });
       notify("Your audio has been successfully combined.");
     } catch {
       setTracks((current) => current.map((track) => ({ ...track, error: "Could not reach the processing server. Check your connection and try again." })));
@@ -251,7 +251,7 @@ export default function Home() {
               <p className="recipe">
                 {clipNames.map((name, index) => <span key={index}><span className="recipe-clip">{name}</span>{index < clipNames.length - 1 && <span className="recipe-plus">+</span>}</span>)}
                 <span className="recipe-arrow">→ Join →</span>
-                <span className="recipe-result">{(settings.outputName || "audio-mix")}.{settings.format}</span>
+                <span className="recipe-result">{sanitizeOutputName(settings.outputName, settings.format)}</span>
               </p>
             )}
           </>
@@ -272,7 +272,7 @@ export default function Home() {
               <div className="format-options">
                 {FORMAT_OPTIONS.map((option) => (
                   <label key={option.value} className={settings.format === option.value ? "is-selected" : ""}>
-                    <input type="radio" name="format" value={option.value} checked={settings.format === option.value} onChange={() => setSettings({ ...settings, format: option.value })} />{option.label}
+                    <input type="radio" name="format" value={option.value} checked={settings.format === option.value} onChange={() => setSettings({ ...settings, format: option.value })} />{option.value === "mp3" ? `MP3 ${settings.bitrate} kbps` : option.label}
                   </label>
                 ))}
               </div>

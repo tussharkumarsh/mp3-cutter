@@ -9,6 +9,13 @@ describe("computeGains", () => {
     it("caps boosts at -1 dBTP", () => {
         expect(computeGains([{ integratedLufs: -10, truePeakDbtp: -1 }, { integratedLufs: -20, truePeakDbtp: -3 }])[1]).toBe(2);
     });
+    it("moves every clip together when one clip lacks headroom", () => {
+        const measurements = [{ integratedLufs: -14, truePeakDbtp: 0.3 }, { integratedLufs: -10, truePeakDbtp: -2 }];
+        const gains = computeGains(measurements);
+        expect(gains).toEqual([-1.3, -5.3]);
+        expect(measurements[0].integratedLufs + gains[0]).toBeCloseTo(measurements[1].integratedLufs + gains[1], 5);
+        gains.forEach((gain, i) => expect(measurements[i].truePeakDbtp + gain).toBeLessThanOrEqual(-1 + 1e-9));
+    });
     it("leaves silent clips alone", () => {
         expect(computeGains([{ integratedLufs: -Infinity, truePeakDbtp: -Infinity }, { integratedLufs: -14, truePeakDbtp: -2 }])).toEqual([0, 0]);
     });

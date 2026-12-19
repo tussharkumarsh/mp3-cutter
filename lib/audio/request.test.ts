@@ -33,6 +33,11 @@ describe("parseProcessRequest", () => {
         expect(() => parse([seg()], settings)).toThrow(UserError);
     });
 
+    it("accepts up to 50 segments and rejects more", () => {
+        expect(parse(Array.from({ length: 50 }, () => seg())).segments).toHaveLength(50);
+        expect(() => parse(Array.from({ length: 51 }, () => seg()))).toThrow("You can join up to 50 clips at a time.");
+    });
+
     it("rejects malformed JSON with a UserError", () => {
         expect(() => parseProcessRequest({ segments: "[", settings: "{}" }, 1)).toThrow(UserError);
     });

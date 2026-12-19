@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { microsecondsToTimestamp, parseTimestampToMicroseconds } from "./timestamp";
-import { validateFades, validateSegment } from "./validation";
+import { sanitizeOutputName, validateFades, validateSegment } from "./validation";
 
 describe("timestamp precision", () => {
     it("parses supported timestamp forms as integer microseconds", () => {
@@ -41,5 +41,16 @@ describe("validateFades", () => {
     it("rejects non-numbers", () => {
         expect(validateFades("abc", "0", 2_000_000).valid).toBe(false);
         expect(validateFades("0.123", "0", 2_000_000).valid).toBe(false);
+    });
+});
+
+describe("sanitizeOutputName", () => {
+    it("swaps a typed extension for the chosen format", () => {
+        expect(sanitizeOutputName("x.mp3", "flac")).toBe("x.flac");
+        expect(sanitizeOutputName("Party Mix.WAV", "mp3")).toBe("Party-Mix.mp3");
+    });
+
+    it("falls back to audio-mix for an empty name", () => {
+        expect(sanitizeOutputName("  ", "wav")).toBe("audio-mix.wav");
     });
 });

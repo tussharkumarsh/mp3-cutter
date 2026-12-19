@@ -186,6 +186,15 @@ try {
     check(c[1].fadeIn === "1" && c[2].fadeOut === "1", "fades moved with their cards");
 
     step("7. Join as FLAC with matched volume");
+    await evaluate(`document.querySelector(".settings-toggle").click()`);
+    await sleep(200);
+    await evaluate(`(() => { const el = document.querySelector(".settings-panel select"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, "192"); el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    await sleep(200);
+    const mp3Label = await evaluate(`document.querySelector("input[name=format][value=mp3]").parentElement.textContent`);
+    check(mp3Label === "MP3 192 kbps", `MP3 label follows the bitrate (got ${mp3Label})`);
+    await evaluate(`(() => { const el = [...document.querySelectorAll(".settings-panel label")].find((l) => l.textContent.startsWith("File name")).querySelector("input"); el.focus(); el.select(); })()`);
+    await send("Input.insertText", { text: "my mix.mp3" });
+    await evaluate(`document.activeElement.blur()`);
     await evaluate(`document.querySelector('input[name=format][value=flac]').click()`);
     await evaluate(`document.querySelectorAll(".check-option input")[0].click()`);
     await sleep(200);
@@ -196,7 +205,7 @@ try {
     c = await cards();
     check(c.every((x) => !x.error), "no clip errors" + (c.find((x) => x.error) ? `: ${c.find((x) => x.error).error}` : ""));
     const result = await evaluate(`({ name: document.querySelector(".download-button").getAttribute("download"), title: document.querySelector(".result h2").textContent })`);
-    check(result.name === "audio-mix.flac", `download is named audio-mix.flac (got ${result.name})`);
+    check(result.name === "my-mix.flac", `typed name "my mix.mp3" downloads as my-mix.flac (got ${result.name})`);
     const played = await evaluate(`new Promise((r) => { const a = document.querySelector(".result audio"); if (a.readyState >= 1) return r(a.duration); a.onloadedmetadata = () => r(a.duration); a.onerror = () => r("error"); setTimeout(() => r("timeout"), 5000); })`);
     check(typeof played === "number" && Math.abs(played - 16) < 0.1, `result plays and is 16 s long (got ${played})`);
 
