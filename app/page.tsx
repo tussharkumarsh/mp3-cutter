@@ -113,13 +113,18 @@ export default function Home() {
     tracks.forEach((track) => form.append("files", track.file));
     form.append("segments", JSON.stringify(checked.map((track, fileIndex) => ({ fileIndex, startMicroseconds: track.check.startMicroseconds, endMicroseconds: track.check.endMicroseconds }))));
     form.append("settings", JSON.stringify(settings));
-    const response = await fetch(processingEndpoint, { method: "POST", body: form });
-    if (!response.ok) { const body = await response.json().catch(() => null) as { error?: string; } | null; setTracks((current) => current.map((track) => ({ ...track, error: body?.error || (response.status === 413 ? "The processing server rejected this upload because it is too large." : "Audio processing failed.") }))); setProcessing(false); return; }
-    setProgress(100);
-    const blob = await response.blob();
-    setResult({ url: URL.createObjectURL(blob), name: `${settings.outputName || "audio-mix"}.mp3` });
-    setProcessing(false);
-    notify("Your audio has been successfully combined.");
+    try {
+      const response = await fetch(processingEndpoint, { method: "POST", body: form });
+      if (!response.ok) { const body = await response.json().catch(() => null) as { error?: string; } | null; setTracks((current) => current.map((track) => ({ ...track, error: body?.error || (response.status === 413 ? "The processing server rejected this upload because it is too large." : "Audio processing failed.") }))); return; }
+      const blob = await response.blob();
+      setProgress(100);
+      setResult({ url: URL.createObjectURL(blob), name: `${settings.outputName || "audio-mix"}.mp3` });
+      notify("Your audio has been successfully combined.");
+    } catch {
+      setTracks((current) => current.map((track) => ({ ...track, error: "Could not reach the processing server. Check your connection and try again." })));
+    } finally {
+      setProcessing(false);
+    }
   };
 
   const clipNames = tracks.map((track) => track.file.name.replace(/\.[^/.]+$/, ""));
@@ -128,7 +133,7 @@ export default function Home() {
     <main className="shell">
       <header className="topbar">
         <div className="brand"><span className="brand-mark"><AudioLines size={22} /></span><span>Audio <strong>Mix Maker</strong></span></div>
-        <span className="status"><span className="status-dot" /> Local processing</span>
+        <span className="status"><span className="status-dot" /> Secure processing</span>
       </header>
 
       <section className="hero">
@@ -137,7 +142,7 @@ export default function Home() {
         <p className="lede">Upload any songs or audio clips, trim each one to the exact part you want, arrange them in your preferred order, and join everything into one seamless track — all in a few simple steps.</p>
         <div className="hero-actions">
           <a href="#workspace" className="hero-cta"><Scissors size={17} /> Start Creating</a>
-          <p className="hero-hint">No sign-up needed · your files never leave this device</p>
+          <p className="hero-hint">No sign-up needed · files are deleted right after your mix is made</p>
         </div>
         <ol className="workflow-strip">
           {WORKFLOW.map((step, index) => (
@@ -199,7 +204,7 @@ export default function Home() {
         {tracks.length > 0 && (
           <>
             <div className="section-heading">
-              <div><span className="section-number">02</span><div><h2>Trim &amp; arrange your clips</h2><p>Set the start and end for each clip below — this is the order they'll be joined in, so drag any card to rearrange.</p></div></div>
+              <div><span className="section-number">02</span><div><h2>Trim &amp; arrange your clips</h2><p>Set the start and end for each clip below — this is the order they&apos;ll be joined in, so drag any card to rearrange.</p></div></div>
               <span className="format-note">{tracks.length} clip{tracks.length === 1 ? "" : "s"}</span>
             </div>
             <div className="tracks">
@@ -296,11 +301,11 @@ export default function Home() {
           <li><strong>Trim</strong> each one by setting a start and end point.</li>
           <li><strong>Arrange</strong> your clips by dragging them into order.</li>
           <li><strong>Join</strong> all clips with one tap of the mix button.</li>
-          <li><strong>Download</strong> your finished audio and you're done.</li>
+          <li><strong>Download</strong> your finished audio and you&apos;re done.</li>
         </ol>
       </section>
 
-      <footer><span>Audio Mix Maker</span><span>All processing happens locally · No uploads stored</span></footer>
+      <footer><span>Audio Mix Maker</span><span>Files are processed on our server and deleted right away · Nothing is stored</span></footer>
 
       {toast && <div className="toast"><Check size={15} />{toast}</div>}
     </main>
