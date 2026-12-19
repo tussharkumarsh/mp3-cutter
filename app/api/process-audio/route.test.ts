@@ -61,6 +61,17 @@ describe.runIf(ffmpegAvailableSync())("POST /api/process-audio", () => {
         expect(actual.equals(expected)).toBe(true);
     });
 
+    it("bit-exact float WAV: 32-bit float audio above 0 dBFS is not clipped", async () => {
+        const src = path.join(dir, "float.wav");
+        await makeTone(src, { freq: 440, seconds: 2, volumeDb: 20, codecArgs: ["-c:a", "pcm_f32le"] });
+        const out = await postAndSave([src], [seg(0, 0, 2_000_000)], { format: "wav" }, "float-out.wav");
+        expect((await probeAudio(out)).codec).toBe("pcm_f32le");
+        const expected = await decodePcm(src, "f32le");
+        const actual = await decodePcm(out, "f32le");
+        expect(actual.length).toBe(expected.length);
+        expect(actual.equals(expected)).toBe(true);
+    });
+
     it("keeps 44.1 kHz for a 44.1 kHz MP3", async () => {
         const src = path.join(dir, "src441.mp3");
         await makeTone(src, { freq: 440, seconds: 2, codecArgs: ["-c:a", "libmp3lame", "-b:a", "192k"] });

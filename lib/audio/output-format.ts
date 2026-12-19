@@ -19,8 +19,10 @@ function chooseSampleRate(sources: AudioMetadata[], settings: ProcessSettings) {
     return rate % 48000 === 0 ? 48000 : 44100;
 }
 
-function codecArgsFor(format: OutputFormat, pcmBits: 16 | 24, bitrate: ProcessSettings["bitrate"]) {
+function codecArgsFor(format: OutputFormat, pcmBits: 16 | 24, floatSource: boolean, bitrate: ProcessSettings["bitrate"]) {
     if (format === "mp3") return ["-c:a", "libmp3lame", "-b:a", `${bitrate}k`];
+    // 32-bit float WAV keeps float sources exact, including peaks above 0 dBFS that integer formats would clip.
+    if (format === "wav" && floatSource) return ["-c:a", "pcm_f32le"];
     if (format === "wav") return ["-c:a", pcmBits === 24 ? "pcm_s24le" : "pcm_s16le"];
     return pcmBits === 24
         ? ["-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24", "-compression_level", "8"]
@@ -40,6 +42,6 @@ export function resolveOutput(sources: AudioMetadata[], settings: ProcessSetting
         pcmBits,
         mimeType: MIME_TYPES[settings.format],
         extension: settings.format,
-        codecArgs: codecArgsFor(settings.format, pcmBits, settings.bitrate),
+        codecArgs: codecArgsFor(settings.format, pcmBits, sources.some((source) => source.codec.startsWith("pcm_f")), settings.bitrate),
     };
 }

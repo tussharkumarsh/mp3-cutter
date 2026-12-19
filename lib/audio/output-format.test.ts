@@ -23,6 +23,12 @@ describe("resolveOutput", () => {
         expect(resolveOutput([src({ codec: "flac", lossless: true, bitsPerSample: 24 })], s({ format: "wav" })).pcmBits).toBe(24);
         expect(resolveOutput([src()], s({ format: "wav" })).pcmBits).toBe(24);
     });
+    it("keeps 32-bit float sources as float WAV", () => {
+        const float = src({ codec: "pcm_f32le", lossless: true, bitsPerSample: 32 });
+        expect(resolveOutput([float], s({ format: "wav" })).codecArgs).toEqual(["-c:a", "pcm_f32le"]);
+        expect(resolveOutput([float, src({ codec: "pcm_s16le", lossless: true, bitsPerSample: 16 })], s({ format: "wav" })).codecArgs).toEqual(["-c:a", "pcm_f32le"]);
+        expect(resolveOutput([float], s({ format: "flac" })).pcmBits).toBe(24);
+    });
     it("builds codec args", () => {
         expect(resolveOutput([src()], s()).codecArgs).toEqual(["-c:a", "libmp3lame", "-b:a", "320k"]);
         expect(resolveOutput([src({ lossless: true, bitsPerSample: 16 })], s({ format: "wav" })).codecArgs).toEqual(["-c:a", "pcm_s16le"]);
