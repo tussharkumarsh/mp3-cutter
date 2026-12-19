@@ -1,12 +1,14 @@
 # Precision Audio Cutter
 
-Next.js App Router application for trimming multiple local audio files and merging selected segments into one MP3.
+Next.js App Router application for trimming multiple local audio files and merging selected segments, with optional fades and cleanup, into one MP3, WAV or FLAC file.
 
 ## Setup
 
 Install Node.js 20+ and FFmpeg. On Windows, install FFmpeg and ensure `ffmpeg` and `ffprobe` are on `PATH`. Then run `npm install`, copy `.env.example` to `.env.local`, and run `npm run dev`.
 
 Production commands are `npm run build` and `npm run start`. Tests use `npm test`; lint uses `npm run lint`.
+
+Tests that run FFmpeg (bit-exact output, fades, volume matching, silence trimming) are skipped when FFmpeg is not found, so set `FFMPEG_PATH`/`FFPROBE_PATH` or put FFmpeg on `PATH` before `npm test`. For a full browser check, start the app with `npm run dev` and run `npm run e2e` in another terminal. It drives headless Chrome through upload, trim, fades, preview, reorder, a FLAC join with volume matching and the download, then checks the downloaded file with FFmpeg. It needs Chrome (`CHROME_PATH` if not in the default Windows location) and FFmpeg; `E2E_URL` points it at another address.
 
 ## Architecture
 

@@ -7,7 +7,8 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "node scripts/e2e/browser-flow.mjs"
   },
   "dependencies": {
     "busboy": "^1.6.0",
