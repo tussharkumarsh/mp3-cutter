@@ -17,13 +17,6 @@ export type AudioSegment = {
     endMicroseconds: number;
 };
 
-export type OutputSettings = {
-    bitrate: 128 | 192 | 256 | 320;
-    sampleRate: 44100 | 48000;
-    channels: 1 | 2;
-    outputName: string;
-};
-
 export type OutputFormat = "mp3" | "wav" | "flac";
 
 export type ProcessSettings = {

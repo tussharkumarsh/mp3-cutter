@@ -1,3 +1,4 @@
+import type { OutputFormat } from "@/types/audio";
 import { parseTimestampToMicroseconds } from "./timestamp";
 
 export function validateSegment(start: string, end: string, durationMicroseconds: number) {
@@ -10,7 +11,7 @@ export function validateSegment(start: string, end: string, durationMicroseconds
     return { valid: true, startMicroseconds, endMicroseconds };
 }
 
-export function sanitizeOutputName(name: string) {
+export function sanitizeOutputName(name: string, extension: OutputFormat = "mp3") {
     const base = name.trim().replace(/[^a-zA-Z0-9._-]/g, "-").replace(/-+/g, "-");
-    return (base || "audio-mix").replace(/\.mp3$/i, "") + ".mp3";
+    return `${(base || "audio-mix").replace(/\.(mp3|wav|flac)$/i, "")}.${extension}`;
 }

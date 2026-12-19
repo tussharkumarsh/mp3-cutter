@@ -1,5 +1,5 @@
-import { createWriteStream } from "node:fs";
-import { mkdir, readFile, rm, stat } from "node:fs/promises";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdir, rm, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import path from "node:path";
@@ -9,9 +9,14 @@ import { NextResponse } from "next/server";
 import { isMissingBinary } from "@/lib/audio/binaries";
 import { UserError } from "@/lib/audio/errors";
 import { probeAudio } from "@/lib/audio/ffprobe";
+import { detectEdgeSilence, measureLoudness } from "@/lib/audio/analysis";
+import { computeGains } from "@/lib/audio/loudness";
+import { resolveOutput } from "@/lib/audio/output-format";
+import { planSegments } from "@/lib/audio/planning";
 import { measureDecodedDuration, processAudio } from "@/lib/audio/processor";
+import { parseProcessRequest } from "@/lib/audio/request";
 import { sanitizeOutputName } from "@/lib/validation";
-import type { AudioSegment, OutputSettings } from "@/types/audio";
+import type { AudioMetadata } from "@/types/audio";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -55,15 +60,15 @@ async function readMultipart(request: Request, workDir: string, maxBytes: number
 
 export async function POST(request: Request) {
     const workDir = path.join(os.tmpdir(), `precision-audio-${crypto.randomUUID()}`);
+    let streaming = false;
     try {
         const maxBytes = Number(process.env.MAX_FILE_SIZE_MB || 200) * 1024 * 1024;
         await mkdir(workDir, { recursive: true });
         const upload = await readMultipart(request, workDir, maxBytes);
-        const segments = JSON.parse(upload.fields.segments || "[]") as AudioSegment[];
-        const settings = JSON.parse(upload.fields.settings || "{}") as OutputSettings;
-        if (!upload.files.length || !segments.length || upload.files.length > 50) return NextResponse.json({ error: "Add at least one audio file and segment." }, { status: 400, headers: corsHeaders });
+        if (!upload.files.length || upload.files.length > 50) return NextResponse.json({ error: "Add at least one audio file and segment." }, { status: 400, headers: corsHeaders });
+        const { segments, settings } = parseProcessRequest(upload.fields, upload.files.length);
         const paths: string[] = upload.files.map((file) => file.path);
-        const metadata = [];
+        const metadata: AudioMetadata[] = [];
         for (const [index, filePath] of paths.entries()) {
             const file = await stat(filePath);
             if (file.size > maxBytes) return NextResponse.json({ error: "A file exceeds the maximum file size." }, { status: 413, headers: corsHeaders });
@@ -78,9 +83,6 @@ export async function POST(request: Request) {
         const exactDurations = new Map<number, number>();
         for (const segment of segments) {
             const source = metadata[segment.fileIndex];
-            if (!source || !Number.isInteger(segment.startMicroseconds) || !Number.isInteger(segment.endMicroseconds) || segment.startMicroseconds < 0 || segment.endMicroseconds <= segment.startMicroseconds) {
-                return NextResponse.json({ error: "One or more selected segments are invalid." }, { status: 400, headers: corsHeaders });
-            }
             if (segment.endMicroseconds <= source.durationMicroseconds) continue;
             // ffprobe only estimates the length of MP3s without a length header, and the browser's
             // figure can be longer. Decode the file once for its exact length before rejecting.
@@ -90,10 +92,29 @@ export async function POST(request: Request) {
                 return NextResponse.json({ error: "One or more selected segments are outside the source duration." }, { status: 400, headers: corsHeaders });
             }
         }
-        const outputPath = path.join(workDir, "output.mp3");
-        await processAudio(paths, segments, outputPath, settings);
-        const output = await readFile(outputPath);
-        return new NextResponse(output, { headers: { ...corsHeaders, "Content-Type": "audio/mpeg", "Content-Disposition": `attachment; filename="${sanitizeOutputName(settings.outputName)}"` } });
+        // Cleanup runs per segment, in order: narrow to the non-silent edges, then measure loudness on what is left.
+        const edges = [];
+        for (const segment of segments) edges.push(settings.trimSilence ? await detectEdgeSilence(paths[segment.fileIndex], segment.startMicroseconds, segment.endMicroseconds) : null);
+        let gainsDb: number[] | null = null;
+        if (settings.matchVolume) {
+            const measurements = [];
+            for (const [index, segment] of segments.entries()) {
+                const range = edges[index] ?? segment;
+                measurements.push(await measureLoudness(paths[segment.fileIndex], range.startMicroseconds, range.endMicroseconds));
+            }
+            gainsDb = computeGains(measurements);
+        }
+        const planned = planSegments(segments, edges, gainsDb);
+        const usedSources = [...new Set(segments.map((segment) => segment.fileIndex))].map((index) => metadata[index]);
+        const output = resolveOutput(usedSources, settings);
+        const outputPath = path.join(workDir, `output.${output.extension}`);
+        await processAudio(paths, planned, metadata.map((m) => m.sampleRate), metadata.map((m) => m.channels), outputPath, output);
+        const { size } = await stat(outputPath);
+        // Stream from disk (lossless output can be hundreds of MB) and delete the work folder once the stream closes.
+        const stream = createReadStream(outputPath);
+        stream.once("close", () => { rm(workDir, { recursive: true, force: true }).catch(() => undefined); });
+        streaming = true;
+        return new NextResponse(Readable.toWeb(stream) as ReadableStream, { headers: { ...corsHeaders, "Content-Type": output.mimeType, "Content-Length": String(size), "Content-Disposition": `attachment; filename="${sanitizeOutputName(settings.outputName, output.extension)}"` } });
     } catch (error) {
         if (isMissingBinary(error)) {
             console.error("FFmpeg/FFprobe could not be started. Install FFmpeg or set FFMPEG_PATH and FFPROBE_PATH.", error);
@@ -103,6 +124,6 @@ export async function POST(request: Request) {
         if (error instanceof UserError) return NextResponse.json({ error: error.message }, { status: 400, headers: corsHeaders });
         return NextResponse.json({ error: GENERIC_ERROR }, { status: 500, headers: corsHeaders });
     } finally {
-        await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+        if (!streaming) await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
     }
 }
