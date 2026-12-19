@@ -7,6 +7,7 @@ import os from "node:os";
 import Busboy from "busboy";
 import { NextResponse } from "next/server";
 import { isMissingBinary } from "@/lib/audio/binaries";
+import { UserError } from "@/lib/audio/errors";
 import { probeAudio } from "@/lib/audio/ffprobe";
 import { measureDecodedDuration, processAudio } from "@/lib/audio/processor";
 import { sanitizeOutputName } from "@/lib/validation";
@@ -18,9 +19,6 @@ const GENERIC_ERROR = "We couldn't process your audio. Make sure each file is a 
 const UNAVAILABLE_ERROR = "Audio processing is unavailable right now. Please try again later.";
 // Browsers and ffmpeg can disagree on an MP3's length by a few frames.
 const END_TOLERANCE_MICROSECONDS = 100_000;
-
-// An error whose message is safe and useful to show the user.
-class UserError extends Error {}
 
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" };
 
