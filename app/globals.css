@@ -626,6 +626,13 @@ select:focus-visible {
     font: 15.5px 'JetBrains Mono', monospace;
 }
 
+/* The "Full length ..." line wraps instead of being cut off in narrow cards. */
+.track-file-text > span {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .marquee {
     overflow: hidden;
     white-space: nowrap;

@@ -244,7 +244,7 @@ export default function Home() {
                     <span className="track-number">{String(index + 1).padStart(2, "0")}</span>
                     <div className="track-file">
                       <span className="file-icon"><FileAudio size={18} /></span>
-                      <div className="track-file-text"><strong><MarqueeText text={track.file.name} /></strong><span>{track.status === "ready" ? `Full length ${formatShortDuration(track.duration)}` : track.status === "unreadable" ? "Can&apos;t read this file" : "Reading audio..."}</span></div>
+                      <div className="track-file-text"><strong><MarqueeText text={track.file.name} /></strong><span>{track.status === "ready" ? `Full length ${formatShortDuration(track.duration)}` : track.status === "unreadable" ? "Can't read this file" : "Reading audio..."}</span></div>
                     </div>
                     <div className="segment-fields">
                       <label>START<input value={track.start} onChange={(event) => update(index, "start", event.target.value)} onBlur={(event) => update(index, "start", microsecondsToTimestamp(parseTimestampToMicroseconds(event.target.value) || 0, true, 2))} /><small>Where the clip begins</small></label>
