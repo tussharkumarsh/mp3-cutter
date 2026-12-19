@@ -24,11 +24,13 @@ function MarqueeText({ text }: { text: string }) {
   );
 }
 
-type Track = { id: string; file: File; url: string; duration: number; start: string; end: string; error?: string; };
+type Track = { id: string; file: File; url: string; duration: number; status: "loading" | "ready" | "unreadable"; start: string; end: string; error?: string; };
 const ACCEPT = ".mp3,.wav,.m4a,.aac,.flac,.ogg,.webm,audio/*";
 const defaultSettings = { bitrate: 320 as 128 | 192 | 256 | 320, sampleRate: 48000 as 44100 | 48000, channels: 2 as 1 | 2, outputName: "audio-mix" };
 const VERCEL_BODY_LIMIT = 4 * 1024 * 1024;
 const MAX_FILE_SIZE = 200 * 1024 * 1024;
+const METADATA_TIMEOUT_MS = 15_000;
+const UNREADABLE_MESSAGE = "Your browser can't read this audio file. Convert it to MP3 or WAV and upload it again.";
 const processingEndpoint = process.env.NEXT_PUBLIC_AUDIO_API_URL || "/api/process-audio";
 
 const WORKFLOW = [
@@ -68,7 +70,32 @@ export default function Home() {
   const addFiles = (files: FileList | File[]) => {
     const list = Array.from(files);
     if (!list.length) return;
-    list.forEach((file) => { const url = URL.createObjectURL(file); const duration = 0; const error = file.size > MAX_FILE_SIZE ? "This file exceeds the 200 MB per-file limit." : undefined; setTracks((current) => [...current, { id: crypto.randomUUID(), file, url, duration, start: "00:00:00.00", end: "00:00:00.00", error }]); const audio = new Audio(url); audio.onloadedmetadata = () => setTracks((current) => current.map((track) => track.url === url ? { ...track, duration: Math.round(audio.duration * 1_000_000), end: microsecondsToTimestamp(Math.round(audio.duration * 1_000_000), true, 2) } : track)); });
+    list.forEach((file) => {
+      const url = URL.createObjectURL(file);
+      const error = file.size > MAX_FILE_SIZE ? "This file exceeds the 200 MB per-file limit." : undefined;
+      setTracks((current) => [...current, { id: crypto.randomUUID(), file, url, duration: 0, status: "loading", start: "00:00:00.00", end: "00:00:00.00", error }]);
+      const audio = new Audio();
+      let settled = false;
+      const finish = (duration: number | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        audio.onloadedmetadata = null;
+        audio.onerror = null;
+        audio.removeAttribute("src");
+        audio.load();
+        setTracks((current) => current.map((track) => {
+          if (track.url !== url) return track;
+          if (duration === null) return { ...track, status: "unreadable", error: track.error || UNREADABLE_MESSAGE };
+          return { ...track, status: "ready", duration, end: microsecondsToTimestamp(duration, true, 2) };
+        }));
+      };
+      const timeout = setTimeout(() => finish(null), METADATA_TIMEOUT_MS);
+      audio.onloadedmetadata = () => finish(Number.isFinite(audio.duration) && audio.duration > 0 ? Math.round(audio.duration * 1_000_000) : null);
+      audio.onerror = () => finish(null);
+      audio.preload = "metadata";
+      audio.src = url;
+    });
     notify(list.length > 1 ? "Songs added. Set the portion you want to keep for each." : "Song added. Set the portion you want to keep.");
   };
   const onInput = (event: ChangeEvent<HTMLInputElement>) => { if (event.target.files) addFiles(event.target.files); event.target.value = ""; };
@@ -106,7 +133,8 @@ export default function Home() {
   const remove = (index: number) => { URL.revokeObjectURL(tracks[index].url); setTracks((current) => current.filter((_, i) => i !== index)); };
   const process = async () => {
     const checked = tracks.map((track) => ({ ...track, check: validateSegment(track.start, track.end, track.duration) }));
-    if (!tracks.length || checked.some((track) => !track.check.valid) || tracks.some((track) => track.file.size > MAX_FILE_SIZE)) { setTracks(checked.map((track) => ({ ...track, error: track.file.size > MAX_FILE_SIZE ? "This file exceeds the 200 MB per-file limit." : track.check.error }))); return; }
+    const trackError = (track: (typeof checked)[number]) => track.file.size > MAX_FILE_SIZE ? "This file exceeds the 200 MB per-file limit." : track.status === "unreadable" ? UNREADABLE_MESSAGE : track.status === "loading" ? "Still reading this file. Wait a moment, then try again." : track.check.error;
+    if (!tracks.length || checked.some((track) => trackError(track))) { setTracks(checked.map((track) => ({ ...track, error: trackError(track) }))); return; }
     if (window.location.hostname.endsWith("vercel.app") && processingEndpoint === "/api/process-audio" && tracks.reduce((sum, track) => sum + track.file.size, 0) > VERCEL_BODY_LIMIT) { setTracks((current) => current.map((track) => ({ ...track, error: "Large files cannot be sent through a Vercel serverless function. Set NEXT_PUBLIC_AUDIO_API_URL to your Node/FFmpeg worker URL." }))); return; }
     setProcessing(true); setProgress(8); setResult(null);
     const form = new FormData();
@@ -216,7 +244,7 @@ export default function Home() {
                     <span className="track-number">{String(index + 1).padStart(2, "0")}</span>
                     <div className="track-file">
                       <span className="file-icon"><FileAudio size={18} /></span>
-                      <div className="track-file-text"><strong><MarqueeText text={track.file.name} /></strong><span>{track.duration ? `Full length ${formatShortDuration(track.duration)}` : "Reading audio..."}</span></div>
+                      <div className="track-file-text"><strong><MarqueeText text={track.file.name} /></strong><span>{track.status === "ready" ? `Full length ${formatShortDuration(track.duration)}` : track.status === "unreadable" ? "Can&apos;t read this file" : "Reading audio..."}</span></div>
                     </div>
                     <div className="segment-fields">
                       <label>START<input value={track.start} onChange={(event) => update(index, "start", event.target.value)} onBlur={(event) => update(index, "start", microsecondsToTimestamp(parseTimestampToMicroseconds(event.target.value) || 0, true, 2))} /><small>Where the clip begins</small></label>
