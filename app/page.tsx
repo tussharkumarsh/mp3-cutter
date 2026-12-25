@@ -34,7 +34,7 @@ const HOW_IT_WORKS = [
   { icon: Scissors, title: "Trim the clip", text: "Set the start and end points to keep only the part you want." },
   { icon: Plus, title: "Add more clips", text: "Upload as many songs as you like and trim each one the same way." },
   { icon: GripVertical, title: "Arrange the order", text: "Drag your clips into the order you want them to play." },
-  { icon: Merge, title: "Join everything", text: "Combine every trimmed clip into one seamless audio file." },
+  { icon: Merge, title: "Join everything", text: "Combine every trimmed clip into one audio file." },
   { icon: Download, title: "Download your mix", text: "Save the finished audio to your device and you're done." },
 ];
 
@@ -155,34 +155,29 @@ export default function Home() {
     <main className="shell">
       <header className="topbar">
         <div className="brand"><span className="brand-mark"><AudioLines size={22} /></span><span>Audio <strong>Mix Maker</strong></span></div>
-        <span className="status"><span className="status-dot" /> Secure processing</span>
+        <span className="status">Secure processing</span>
       </header>
 
       <section className="hero">
-        <p className="eyebrow">CREATE YOUR OWN AUDIO MIX</p>
-        <h1>Trim. Arrange. Join.<br /><em>Create your perfect audio.</em></h1>
-        <p className="lede">Upload any songs or audio clips, trim each one to the exact part you want, arrange them in your preferred order, and join everything into one seamless track — all in a few simple steps.</p>
+        <h1>Trim. Arrange. Join.<br />Create your perfect audio.</h1>
+        <p className="lede">Upload any songs or audio clips, trim each one to the exact part you want, arrange them in your preferred order, and join everything into one track, in a few simple steps.</p>
         <div className="hero-actions">
           <a href="#workspace" className="hero-cta"><Scissors size={17} /> Start Creating</a>
-          <p className="hero-hint">No sign-up needed · files are deleted right after your mix is made</p>
+          <p className="hero-hint">No sign-up needed. Files are deleted right after your mix is made.</p>
         </div>
         <ol className="workflow-strip">
-          {WORKFLOW.map((step, index) => (
+          {WORKFLOW.map((step) => (
             <li key={step.label}>
               <span className="workflow-icon"><step.icon size={16} /></span>
               <span>{step.label}</span>
-              {index < WORKFLOW.length - 1 && <span className="workflow-arrow">→</span>}
             </li>
           ))}
         </ol>
       </section>
 
       <section className="how-it-works">
-        <div className="section-heading centered">
-          <div>
-            <p className="eyebrow">HOW IT WORKS</p>
-            <h2>Six simple steps to your custom audio</h2>
-          </div>
+        <div className="section-heading">
+          <h2>Six simple steps to your custom audio</h2>
         </div>
         <div className="how-grid">
           {HOW_IT_WORKS.map((step, index) => (
@@ -206,13 +201,13 @@ export default function Home() {
 
         <div className="section-heading">
           <div><span className="section-number">01</span><div><h2>Upload your song</h2><p>Choose an MP3, WAV, or other supported audio file to begin trimming.</p></div></div>
-          <span className="format-note">MP3 · WAV · M4A · FLAC · OGG · WEBM</span>
+          <span className="format-note">.mp3, .wav, .m4a, .flac, .ogg, .webm</span>
         </div>
         <div className="dropzone" onDragOver={(event) => event.preventDefault()} onDrop={onDrop} onClick={() => inputRef.current?.click()}>
           <input ref={inputRef} hidden type="file" multiple accept={ACCEPT} onChange={onInput} />
-          <span className="upload-icon"><Upload size={24} /></span>
+          <span className="upload-icon"><Upload size={28} /></span>
           <strong>Drop your audio files here</strong>
-          <span>or <u>browse from your device</u> · up to 200 MB per file</span>
+          <span>or <u>browse from your device</u>, up to 200 MB per file</span>
         </div>
 
         {tracks.length === 0 && (
@@ -226,7 +221,7 @@ export default function Home() {
         {tracks.length > 0 && (
           <>
             <div className="section-heading">
-              <div><span className="section-number">02</span><div><h2>Trim &amp; arrange your clips</h2><p>Set the start and end for each clip below — this is the order they&apos;ll be joined in, so drag any card to rearrange.</p></div></div>
+              <div><span className="section-number">02</span><div><h2>Trim &amp; arrange your clips</h2><p>Set the start and end for each clip below. This is the order they&apos;ll be joined in, so drag any card to rearrange.</p></div></div>
               <span className="format-note">{tracks.length} clip{tracks.length === 1 ? "" : "s"}</span>
             </div>
             <div className="tracks">
@@ -250,7 +245,7 @@ export default function Home() {
             {tracks.length > 1 && (
               <p className="recipe">
                 {clipNames.map((name, index) => <span key={index}><span className="recipe-clip">{name}</span>{index < clipNames.length - 1 && <span className="recipe-plus">+</span>}</span>)}
-                <span className="recipe-arrow">→ Join →</span>
+                <span className="recipe-arrow">joined into</span>
                 <span className="recipe-result">{sanitizeOutputName(settings.outputName, settings.format)}</span>
               </p>
             )}
@@ -261,10 +256,12 @@ export default function Home() {
       {tracks.length > 0 && (
         <section className="summary">
           <div>
-            <p className="eyebrow">03 — JOIN YOUR CLIPS</p>
-            <h2>Your combined mix length</h2>
+            <div className="summary-head"><span className="section-number">03</span><h2>Your combined mix length</h2></div>
             <strong className="total-time">{microsecondsToTimestamp(total, true, 2)}</strong>
-            <p className="muted">{tracks.length} clip{tracks.length === 1 ? "" : "s"} · joined with no gaps in between</p>
+            <div className="timeline" aria-hidden="true">
+              {tracks.map((track) => <span key={track.id} style={{ flexGrow: Math.max(1, (parseTimestampToMicroseconds(track.end) || 0) - (parseTimestampToMicroseconds(track.start) || 0)) }} />)}
+            </div>
+            <p className="muted">{tracks.length} clip{tracks.length === 1 ? "" : "s"}, joined with no gaps in between</p>
           </div>
           <div className="settings">
             <fieldset className="output-options">
@@ -300,24 +297,23 @@ export default function Home() {
           <button className="process-button" disabled={processing || !tracks.length} onClick={process}>
             {processing ? <><LoaderCircle className="spin" size={19} /> Creating your mix {progress}%</> : <><Merge size={19} /> Join Clips &amp; Create My Mix</>}
           </button>
-          <p className="process-hint">{processing ? "Trimming and joining your clips — this only takes a moment." : "This trims every clip to your chosen range and joins them into one audio file, in the order shown above."}</p>
+          <p className="process-hint">{processing ? "Trimming and joining your clips. This only takes a moment." : "This trims every clip to your chosen range and joins them into one audio file, in the order shown above."}</p>
         </>
       )}
 
       {processing && (
         <div className="progress">
           <div className="progress-label"><span>Creating your mix</span><span>{progress}%</span></div>
-          <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>
+          <div className="progress-track"><span style={{ transform: `scaleX(${progress / 100})` }} /></div>
         </div>
       )}
 
       {result && (
         <section className="result">
-          <div className="result-check"><Check size={17} /></div>
+          <div className="result-check"><Check size={22} /></div>
           <div>
-            <p className="eyebrow">04 — YOUR AUDIO IS READY</p>
             <h2>{result.name}</h2>
-            <p className="muted">Your final audio has been successfully combined. Listen below, then download it.</p>
+            <p className="muted">Your audio is ready. Your final audio has been successfully combined. Listen below, then download it.</p>
             <audio controls src={result.url} />
           </div>
           <a className="download-button" href={result.url} download={result.name}><Download size={18} /> Download Your Audio</a>
@@ -325,7 +321,6 @@ export default function Home() {
       )}
 
       <section className="how-to-use">
-        <p className="eyebrow">QUICK RECAP</p>
         <h2>How to create your custom audio</h2>
         <ol className="recap-list">
           <li><strong>Upload</strong> one or more songs from your device.</li>
@@ -336,7 +331,7 @@ export default function Home() {
         </ol>
       </section>
 
-      <footer><span>Audio Mix Maker</span><span>Files are processed on our server and deleted right away · Nothing is stored</span></footer>
+      <footer><span>Audio Mix Maker</span><span>Files are processed on our server and deleted right away. Nothing is stored.</span></footer>
 
       {toast && <div className="toast"><Check size={15} />{toast}</div>}
     </main>

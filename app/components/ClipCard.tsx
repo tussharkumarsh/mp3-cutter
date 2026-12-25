@@ -50,13 +50,13 @@ export function ClipCard({ track, index, dragging, cardRef, onPointerDown, onPoi
                 <div className="track-file-text"><strong><MarqueeText text={track.file.name} /></strong><span>{info}</span></div>
             </div>
             <div className="segment-fields">
-                <label>START<input value={track.start} onChange={(event) => onChange("start", event.target.value)} onBlur={(event) => onChange("start", normalizeTimestamp(event.target.value))} /><small>Where the clip begins</small></label>
+                <label>Start<input value={track.start} onChange={(event) => onChange("start", event.target.value)} onBlur={(event) => onChange("start", normalizeTimestamp(event.target.value))} /><small>Where the clip begins</small></label>
                 <span className="arrow">→</span>
-                <label>END<input value={track.end} onChange={(event) => onChange("end", event.target.value)} onBlur={(event) => onChange("end", normalizeTimestamp(event.target.value))} /><small>Where the clip ends</small></label>
+                <label>End<input value={track.end} onChange={(event) => onChange("end", event.target.value)} onBlur={(event) => onChange("end", normalizeTimestamp(event.target.value))} /><small>Where the clip ends</small></label>
             </div>
             <div className="segment-fields fade-fields">
-                <label>FADE IN<span className="unit-input"><input inputMode="decimal" value={track.fadeIn} onChange={(event) => onChange("fadeIn", event.target.value)} aria-label="Fade in seconds" /><span>s</span></span></label>
-                <label>FADE OUT<span className="unit-input"><input inputMode="decimal" value={track.fadeOut} onChange={(event) => onChange("fadeOut", event.target.value)} aria-label="Fade out seconds" /><span>s</span></span></label>
+                <label>Fade in<span className="unit-input"><input inputMode="decimal" value={track.fadeIn} onChange={(event) => onChange("fadeIn", event.target.value)} aria-label="Fade in seconds" /><span>s</span></span></label>
+                <label>Fade out<span className="unit-input"><input inputMode="decimal" value={track.fadeOut} onChange={(event) => onChange("fadeOut", event.target.value)} aria-label="Fade out seconds" /><span>s</span></span></label>
             </div>
             <div className="clip-footer">
                 <button type="button" className="preview-button" onClick={onPreview} disabled={!canPreview} aria-pressed={previewing}>

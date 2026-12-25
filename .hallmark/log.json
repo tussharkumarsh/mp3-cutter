@@ -1,0 +1,19 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "ribbon",
+  "axes": "dark/grotesk-sans/warm-amber",
+  "hero": "split, steps panel",
+  "nav": "kept top bar",
+  "footer": "kept two-line",
+  "imagery": "none",
+  "photos": [],
+  "signature": "mix drawn to length under the master readout",
+  "waived": [],
+  "prompt": "browser audio cutter: trim songs, arrange clips, join into one mix",
+  "date": "2026-12-25"
+ }
+]
